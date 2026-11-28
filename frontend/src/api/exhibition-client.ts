@@ -1,6 +1,14 @@
 /** 跨模块会展引擎 API：执行历史、配额视图、进度推进等。 */
 import { request } from './client'
-import type { ExhibitionHistory, QuotaSummary, DAGStatus, HandoverResult } from '@/data/exhibition-types'
+import type {
+  ExhibitionHistory,
+  QuotaSummary,
+  DAGStatus,
+  HandoverResult,
+  DebugCapacityOverview,
+  TrialConflict,
+  TrialPowerOnResult,
+} from '@/data/exhibition-types'
 
 const EXHIBITION_BASE = '/api/exhibition'
 
@@ -48,5 +56,43 @@ export async function fetchDAGStatus(): Promise<DAGStatus> {
 
 export async function fetchScheduleConflicts(): Promise<{ conflicts: Record<string, unknown>[]; count: number }> {
   const response = await request(`${EXHIBITION_BASE}/conflicts`)
+  return await response.json()
+}
+
+export async function fetchDebugCapacity(): Promise<DebugCapacityOverview> {
+  const response = await request(`${EXHIBITION_BASE}/debug/capacity`)
+  if (!response.ok) throw new Error('可调试容量读取失败')
+  return await response.json()
+}
+
+export async function fetchTrialConflicts(): Promise<{ conflicts: TrialConflict[]; count: number }> {
+  const response = await request(`${EXHIBITION_BASE}/debug/conflicts`)
+  if (!response.ok) throw new Error('试音冲突读取失败')
+  return await response.json()
+}
+
+export async function powerOnTrial(
+  bookingId: number,
+  credential: string,
+  slot?: string,
+): Promise<TrialPowerOnResult> {
+  const query = new URLSearchParams({ 凭据: credential })
+  if (slot) query.set('时段', slot)
+  const response = await request(`${EXHIBITION_BASE}/debug/trial/${bookingId}/power-on?${query}`, {
+    method: 'POST',
+  })
+  return await response.json()
+}
+
+export async function relocateTrial(
+  bookingId: number,
+  targetCircuit: string,
+  slot?: string,
+): Promise<Record<string, unknown>> {
+  const query = new URLSearchParams({ 目标回路: targetCircuit })
+  if (slot) query.set('时段', slot)
+  const response = await request(`${EXHIBITION_BASE}/debug/trial/${bookingId}/relocate?${query}`, {
+    method: 'POST',
+  })
   return await response.json()
 }

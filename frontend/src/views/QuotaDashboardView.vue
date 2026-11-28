@@ -83,6 +83,57 @@
       <p v-else class="empty-state">暂无功率配额数据</p>
     </section>
 
+    <!-- 可调试容量 -->
+    <section class="dashboard-card">
+      <h4>影音可调试容量</h4>
+      <div v-if="debugOverview?.circuits?.length">
+        <article
+          v-for="item in debugOverview.circuits"
+          :key="item.circuit_no"
+          class="quota-item"
+          :class="item.ok ? 'quota-ok' : 'quota-warn'"
+          :data-testid="`debug-capacity-${item.circuit_no}`"
+        >
+          <strong>{{ item.circuit_no }}</strong>
+          <span>
+            {{ item.verified ? '已核验' : '未核验' }}
+            | 额定 {{ item.rated_power }}kW
+            | 峰值预约 {{ item.peak_booked_power }}kW
+            | 可调试 {{ item.remaining }}kW
+          </span>
+          <span v-for="booking in item.bookings" :key="booking.booking_id" class="trial-chip">
+            {{ booking.equipment }} {{ booking.power }}kW
+            @{{ booking.slots.join('/') }}（{{ booking.state }}）
+          </span>
+          <span v-if="!item.ok" class="text-danger">⚠ {{ item.reason }}</span>
+        </article>
+      </div>
+      <p v-else class="empty-state">暂无回路可调试容量数据</p>
+    </section>
+
+    <!-- 同场试音冲突 -->
+    <section class="dashboard-card">
+      <h4>同场试音冲突（{{ debugOverview?.conflicts?.length ?? 0 }}）</h4>
+      <div v-if="debugOverview?.conflicts?.length">
+        <article
+          v-for="conflict in debugOverview.conflicts"
+          :key="`${conflict.circuit_no}-${conflict.slot}`"
+          class="quota-item quota-warn"
+        >
+          <strong>{{ conflict.circuit_no }} @ {{ conflict.slot }}</strong>
+          <span>可安排 {{ conflict.planned_power }}/{{ conflict.rated_power }}kW</span>
+          <span v-for="win in conflict.allocated" :key="win.booking_id" class="text-success">
+            ✔ {{ win.equipment }}（{{ win.operator }}，凭据 {{ win.credential }}）
+          </span>
+          <span v-for="late in conflict.deferred" :key="late.booking_id" class="text-danger">
+            ⏳ {{ late.equipment }} → {{ late.handling || late.slot || '待处理' }}
+          </span>
+          <span v-if="conflict.reason" class="text-danger">{{ conflict.reason }}</span>
+        </article>
+      </div>
+      <p v-else class="empty-state">暂无同场试音冲突</p>
+    </section>
+
     <!-- 排期冲突 -->
     <section class="dashboard-card">
       <h4>排期冲突（{{ summary?.schedule_conflict_count ?? 0 }}）</h4>
@@ -103,22 +154,25 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
-import { fetchQuotaSummary, fetchDAGStatus } from '@/api/exhibition-client'
-import type { QuotaSummary, DAGStatus } from '@/data/exhibition-types'
+import { fetchQuotaSummary, fetchDAGStatus, fetchDebugCapacity } from '@/api/exhibition-client'
+import type { QuotaSummary, DAGStatus, DebugCapacityOverview } from '@/data/exhibition-types'
 
 const summary = ref<QuotaSummary | null>(null)
 const dagStatus = ref<DAGStatus | null>(null)
+const debugOverview = ref<DebugCapacityOverview | null>(null)
 const errorMessage = ref('')
 
 async function refresh() {
   errorMessage.value = ''
   try {
-    const [quota, dag] = await Promise.all([
+    const [quota, dag, debug] = await Promise.all([
       fetchQuotaSummary(),
       fetchDAGStatus(),
+      fetchDebugCapacity(),
     ])
     summary.value = quota
     dagStatus.value = dag
+    debugOverview.value = debug
   } catch (e) {
     errorMessage.value = e instanceof Error ? e.message : '看板数据加载失败'
   }
@@ -158,6 +212,10 @@ onMounted(refresh)
 .dag-node {
   font-size: 12px; padding: 2px 8px; background: #e8f4ff;
   border-radius: 4px; color: #1890ff;
+}
+.trial-chip {
+  font-size: 12px; padding: 2px 8px; background: #fff; border: 1px solid #d8dee6;
+  border-radius: 4px; color: #475569;
 }
 .text-success { color: #52c41a; }
 .text-danger { color: #f5222d; }

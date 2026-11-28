@@ -685,6 +685,8 @@ def cross_module_snapshot(booth_no: str) -> dict[str, Any]:
 
 def quota_summary() -> dict[str, Any]:
     """全场面积配额与功率配额的综合结论。"""
+    from app.services import audio_debug
+
     venues = store.rows("venue")
     booths = store.rows("booth")
     quota_results: list[dict[str, Any]] = []
@@ -711,10 +713,14 @@ def quota_summary() -> dict[str, Any]:
 
     schedule_conflicts = detect_schedule_conflicts()
     dag_cycle = detect_cycle(store.rows("construction"))
+    debug_conflicts = audio_debug.trial_conflicts()
 
     return {
         "area_quotas": quota_results,
         "power_quotas": booth_power_results,
+        "debug_capacities": audio_debug.debug_capacity_all(),
+        "trial_conflicts": debug_conflicts,
+        "trial_conflict_count": len(debug_conflicts),
         "schedule_conflicts": schedule_conflicts,
         "schedule_conflict_count": len(schedule_conflicts),
         "dag_cycle": dag_cycle,
@@ -722,5 +728,6 @@ def quota_summary() -> dict[str, Any]:
         "overall_ok": all(q.get("ok", True) for q in quota_results)
                        and all(p.get("ok", True) for p in booth_power_results)
                        and len(schedule_conflicts) == 0
+                       and len(debug_conflicts) == 0
                        and dag_cycle is None,
     }

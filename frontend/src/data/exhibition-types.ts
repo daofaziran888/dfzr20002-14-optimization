@@ -64,6 +64,9 @@ export interface ScheduleConflict {
 export interface QuotaSummary {
   area_quotas: QuotaItem[]
   power_quotas: PowerQuotaItem[]
+  debug_capacities?: DebugCapacity[]
+  trial_conflicts?: TrialConflict[]
+  trial_conflict_count?: number
   schedule_conflicts: ScheduleConflict[]
   schedule_conflict_count: number
   dag_cycle: string[] | null
@@ -83,4 +86,77 @@ export interface HandoverResult {
   reason: string
   handover?: Record<string, unknown>
   validation?: Record<string, unknown>
+}
+
+export interface TrialBooking {
+  booking_id: number
+  equipment: string
+  power: number
+  slots: string[]
+  candidates: string[]
+  state: string
+  status: string
+  credential: string
+  operator: string
+}
+
+export interface DebugCapacity {
+  ok: boolean
+  reason: string
+  circuit_no: string
+  booth_no: string
+  rated_power: number
+  verified: boolean
+  debug_capacity: number
+  remaining: number
+  peak_booked_power: number
+  peak_slot: string
+  over_limit: boolean
+  over_slots: string[]
+  slot_loads: Record<string, { slot: string; booked_power: number; remaining: number; over_limit: boolean }>
+  bookings: TrialBooking[]
+}
+
+export interface DebugCapacityOverview {
+  circuits: DebugCapacity[]
+  count: number
+  conflicts: TrialConflict[]
+}
+
+export interface TrialAllocation {
+  booking_id: number
+  equipment: string
+  power: number
+  slot: string
+  credential: string
+  operator: string
+  state: string
+  eligible: boolean
+  handling?: string
+}
+
+export interface TrialConflict {
+  ok: boolean
+  circuit_no: string
+  slot: string
+  rated_power: number
+  planned_power: number
+  remaining: number
+  conflict: boolean
+  allocated: TrialAllocation[]
+  deferred: TrialAllocation[]
+  winners: number[]
+  reason: string
+}
+
+export interface TrialPowerOnResult {
+  ok: boolean
+  reason: string
+  booking?: Record<string, unknown>
+  slot?: string
+  granted?: boolean
+  handling?: string
+  deferred_to?: string
+  resolution?: TrialConflict
+  capacity?: DebugCapacity
 }

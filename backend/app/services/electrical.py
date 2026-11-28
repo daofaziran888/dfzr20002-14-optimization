@@ -1,11 +1,11 @@
-"""用电配置领域服务：功率校验、展位负荷比对、断路器型号合规检查。"""
+"""用电配置领域服务：功率校验、展位负荷比对、断路器型号合规检查、可调试容量。"""
 from __future__ import annotations
 
 from typing import Any
 
+from app.services import audio_debug, exhibition
 from app.services.base import BaseModuleService
 from app.store import store
-from app.services import exhibition
 
 
 class ElectricalService(BaseModuleService):
@@ -44,7 +44,20 @@ class ElectricalService(BaseModuleService):
                 result = exhibition.check_electrical_quota(booth_no)
                 if not result["ok"]:
                     return False, result["reason"]
+            # 核验后该回路会开始承接试音预约，先确认现有预约没有超额。
+            circuit_no = str(entry.get("回路编号", ""))
+            if circuit_no:
+                capacity = audio_debug.debug_capacity(circuit_no)
+                if capacity.get("over_limit"):
+                    return False, capacity["reason"]
         return True, ""
+
+    def debug_capacity(self, circuit_no: str) -> dict[str, Any]:
+        """单条回路的可调试容量（已核验回路 + 设备预约时段）。"""
+        return audio_debug.debug_capacity(circuit_no)
+
+    def debug_capacities(self) -> list[dict[str, Any]]:
+        return audio_debug.debug_capacity_all()
 
     def domain_snapshot(self) -> dict[str, Any]:
         base = super().domain_snapshot()
@@ -57,4 +70,6 @@ class ElectricalService(BaseModuleService):
             except (ValueError, AttributeError):
                 pass
         base["total_circuit_power"] = total_power
+        base["debug_capacities"] = audio_debug.debug_capacity_all()
+        base["trial_conflicts"] = audio_debug.trial_conflicts()
         return base

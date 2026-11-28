@@ -1,9 +1,10 @@
 """跨模块会展引擎路由：执行历史、进度推进、配额视图等集成接口。"""
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 
-from app.services import exhibition
+from app.services import audio_debug, exhibition
+from app.store import store
 
 exhibition_router = APIRouter(prefix="/api/exhibition", tags=["跨模块引擎"])
 
@@ -180,3 +181,91 @@ def cross_snapshot(booth_no: str) -> dict:
     if not result["ok"]:
         raise HTTPException(status_code=404, detail=result["reason"])
     return result
+
+
+# ---------- 影音调试供电 ----------
+
+@exhibition_router.get("/debug/capacity")
+def debug_capacity_all() -> dict:
+    """全部回路的可调试容量：已核验回路 + 设备预约时段。"""
+    circuits = audio_debug.debug_capacity_all()
+    return {
+        "circuits": circuits,
+        "count": len(circuits),
+        "conflicts": audio_debug.trial_conflicts(),
+    }
+
+
+@exhibition_router.get("/debug/capacity/{circuit_no}")
+def debug_capacity(circuit_no: str) -> dict:
+    """单条回路的可调试容量与并行试音占用。"""
+    result = audio_debug.debug_capacity(circuit_no)
+    if not result.get("circuit"):
+        raise HTTPException(status_code=404, detail=result.get("reason", "回路不存在"))
+    return result
+
+
+@exhibition_router.get("/debug/conflicts")
+def debug_conflicts(
+    circuit_no: str | None = Query(default=None, alias="回路"),
+) -> dict:
+    """同场试音冲突：谁能在该时段开机、谁需要延后或改接。"""
+    if circuit_no:
+        conflicts = audio_debug.circuit_conflicts(circuit_no)
+    else:
+        conflicts = audio_debug.trial_conflicts()
+    return {"conflicts": conflicts, "count": len(conflicts)}
+
+
+@exhibition_router.get("/debug/resolve/{circuit_no}")
+def debug_resolve(circuit_no: str, slot: str = Query(alias="时段")) -> dict:
+    """核对某回路某时段两组试音的归属。"""
+    return audio_debug.resolve_trial_conflict(circuit_no, slot)
+
+
+@exhibition_router.post("/debug/trial/{booking_id}/submit")
+def debug_trial_submit(booking_id: int) -> dict:
+    """提交/重投试音申请：同一张预约只算一笔回路占用。"""
+    booking = store.find("audio_visual", booking_id)
+    if booking is None:
+        raise HTTPException(status_code=404, detail=f"影音设备 {booking_id} 不存在")
+    result = audio_debug.submit_trial(booking)
+    return result
+
+
+@exhibition_router.post("/debug/trial/{booking_id}/power-on")
+def debug_trial_power_on(
+    booking_id: int,
+    credential: str | None = Query(default=None, alias="凭据"),
+    slot: str | None = Query(default=None, alias="时段"),
+) -> dict:
+    """凭试音凭据开机；凭据不匹配或容量不足时给出延后处理。"""
+    booking = store.find("audio_visual", booking_id)
+    if booking is None:
+        raise HTTPException(status_code=404, detail=f"影音设备 {booking_id} 不存在")
+    return audio_debug.trial_power_on(booking, credential=credential, slot=slot)
+
+
+@exhibition_router.post("/debug/trial/{booking_id}/relocate")
+def debug_trial_relocate(
+    booking_id: int,
+    target_circuit: str = Query(alias="目标回路"),
+    slot: str | None = Query(default=None, alias="时段"),
+) -> dict:
+    """设备拔离改接：原回路占用立即释放，新回路继续使用同一张预约。"""
+    booking = store.find("audio_visual", booking_id)
+    if booking is None:
+        raise HTTPException(status_code=404, detail=f"影音设备 {booking_id} 不存在")
+    return audio_debug.relocate_trial(booking, target_circuit, slot=slot)
+
+
+@exhibition_router.post("/debug/trial/{booking_id}/reapply")
+def debug_trial_reapply(
+    booking_id: int,
+    slot: str | None = Query(default=None, alias="时段"),
+) -> dict:
+    """容量释放后重新办理剩余容量。"""
+    booking = store.find("audio_visual", booking_id)
+    if booking is None:
+        raise HTTPException(status_code=404, detail=f"影音设备 {booking_id} 不存在")
+    return audio_debug.reapply_trial(booking, slot=slot)

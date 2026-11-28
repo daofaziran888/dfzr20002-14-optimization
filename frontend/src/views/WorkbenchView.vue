@@ -168,12 +168,32 @@ async function submitCreate() {
 async function runAction(action: string, row: EntryRow) {
   errorMessage.value = ''
   try {
-    const result = await applyAction(meta.key, Number(row.id), action)
+    const params = actionParams(action, row)
+    const result = await applyAction(meta.key, Number(row.id), action, params)
     if (!result.ok) throw new Error(result.message)
     await reload()
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '操作失败'
   }
+}
+
+function actionParams(action: string, row: EntryRow): Record<string, string> {
+  if (meta.key !== 'audio_visual') return {}
+  if (action === '开机试音' || action === '调试设备') {
+    return {
+      凭据: String(row['试音凭据'] ?? ''),
+      时段: String(row['确认时段'] ?? ''),
+    }
+  }
+  if (action === '重新办理') {
+    return { 时段: String(row['确认时段'] ?? '') }
+  }
+  if (action === '改接回路') {
+    const target = window.prompt('输入要改接到的独立回路编号（如 ELEC-C01-2）', '')
+    if (!target) throw new Error('已取消改接')
+    return { 目标回路: target.trim(), 时段: String(row['确认时段'] ?? '') }
+  }
+  return {}
 }
 
 async function reload() {

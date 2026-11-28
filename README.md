@@ -60,7 +60,7 @@ npm run dev
 | 用电配置 | `electrical` | 用电回路 | 回路编号、额定功率、所属展位 |
 | 安全巡检 | `safety` | 巡检记录 | 检查点位、隐患等级、整改措施 |
 | 灯光编排 | `lighting` | 灯光方案 | 灯位坐标、色温设定、光束角度 |
-| 影音布置 | `audio_visual` | 影音设备 | 设备型号、安装位置、信号线路 |
+| 影音布置 | `audio_visual` | 影音设备 | 设备型号、设备功率、供电回路、候选/确认时段 |
 | 家具配置 | `furniture` | 家具方案 | 家具类型、摆放位置、数量需求 |
 | 导视系统 | `signage` | 导视牌 | 指示内容、安装点位、尺寸规格 |
 | 验收清单 | `checklist` | 验收项 | 验收条目、验收标准、负责班组 |
@@ -76,6 +76,21 @@ npm run dev
   `frontend/src/domain/<模块>.ts`，用于承载真实业务差异并维持36题位容量。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 影音调试供电核对
+
+门禁不再只查“展位有没有已核验回路”，而是由 `app/services/audio_debug.py`
+按已核验回路和设备试音预约计算可调试容量：
+
+- `GET /api/exhibition/debug/capacity`：全部回路的可调试容量、时段占用和冲突；
+- `GET /api/exhibition/debug/capacity/{回路编号}`：单条回路的容量明细；
+- `GET /api/exhibition/debug/conflicts`：同场试音冲突（谁能在该时段开机、谁需延后或改接）；
+- `GET /api/exhibition/debug/resolve/{回路编号}?时段=10:00`：按优先级核对时段归属；
+- `POST /api/exhibition/debug/trial/{预约id}/power-on?凭据=…&时段=…`：凭各自凭据试开机；
+- `POST /api/exhibition/debug/trial/{预约id}/relocate?目标回路=…&时段=…`：改接释放原回路占用。
+
+影音布置动作 `提交试音 / 开机试音 / 重新办理 / 改接回路 / 撤回试音` 支持 `params`
+传 `凭据`、`时段`、`目标回路`；同一张预约重投只算一笔占用。
 
 领域：应用开发
 子方向：web前端/全栈开发

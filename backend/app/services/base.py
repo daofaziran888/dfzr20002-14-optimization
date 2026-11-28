@@ -22,6 +22,8 @@ class BaseModuleService:
     NEGATIVE_ACTIONS: list[str] = []
     # 本模块引用的其他模块（用于 domain_snapshot 扩展）
     RELATED_MODULES: list[str] = []
+    # 正在生成快照的模块集合：关联模块互相引用时避免无限递归
+    _snapshot_stack: set[str] = set()
 
     def list_entries(
         self,
@@ -87,7 +89,12 @@ class BaseModuleService:
         """子类覆写：返回 (是否允许, 拒绝原因)。"""
         return True, ""
 
-    def run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
+    def run_action(
+        self,
+        entry_id: int,
+        action: str,
+        params: dict[str, Any] | None = None,
+    ) -> tuple[dict[str, Any] | None, str]:
         entry = store.find(self.MODULE, entry_id)
         if entry is None:
             return None, f"{self.ENTITY} {entry_id} 不存在或已归档"
@@ -115,7 +122,10 @@ class BaseModuleService:
         return entry, f"{self.ENTITY}已{action}"
 
     def domain_snapshot(self) -> dict[str, Any]:
-        """返回本模块的状态统计与业务对象，供其他模块读取。"""
+        """返回本模块的状态统计与业务对象，供其他模块读取。
+
+        关联模块互相引用时只向下展开一层，避免 electrical ↔ booth 递归。
+        """
         rows = store.rows(self.MODULE)
         by_status = {
             status: sum(1 for row in rows if row.get("status") == status)
@@ -129,12 +139,18 @@ class BaseModuleService:
             "by_status": by_status,
             "abnormal": sum(1 for row in rows if row.get("abnormal")),
         }
-        # 合并关联模块快照
-        for related in self.RELATED_MODULES:
-            from app.services import service_for
-            svc = service_for(related)
-            if svc:
-                result[f"related_{related}"] = svc.domain_snapshot()
+        stack = type(self)._snapshot_stack
+        if self.MODULE in stack:
+            return result
+        stack.add(self.MODULE)
+        try:
+            for related in self.RELATED_MODULES:
+                from app.services import service_for
+                svc = service_for(related)
+                if svc and related not in stack:
+                    result[f"related_{related}"] = svc.domain_snapshot()
+        finally:
+            stack.discard(self.MODULE)
         return result
 
     def related_rows(self, module: str) -> list[dict[str, Any]]:

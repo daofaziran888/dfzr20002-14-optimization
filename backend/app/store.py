@@ -72,16 +72,21 @@ class EventLog:
 
 class MemoryStore:
     def __init__(self) -> None:
-        self._tables: dict[str, list[dict[str, Any]]] = {
+        self._tables: dict[str, list[dict[str, Any]]] = {}
+        self._id_counters: dict[str, int] = {}
+        self.event_log = EventLog()
+        self._init_tables()
+
+    def _init_tables(self) -> None:
+        self._tables = {
             name: [dict(row) for row in rows] for name, rows in SEED_ROWS.items()
         }
-        self._id_counters: dict[str, int] = {}
+        self._id_counters = {}
         for name, rows in self._tables.items():
             if rows:
                 self._id_counters[name] = max(int(row.get("id", 0)) for row in rows)
             else:
                 self._id_counters[name] = 0
-        self.event_log = EventLog()
         # 索引：展位编号 → 展位记录
         self._booth_index: dict[str, dict[str, Any]] = {}
         for row in self._tables.get("booth", []):
@@ -111,6 +116,11 @@ class MemoryStore:
             booth_no = str(row.get("遗留事项", ""))
             if booth_no:
                 self._booth_handover_index.setdefault(booth_no, []).append(row)
+
+    def reset(self) -> None:
+        """恢复种子数据（测试或演示重放时使用）。"""
+        self.event_log = EventLog()
+        self._init_tables()
 
     def module_names(self) -> list[str]:
         return sorted(self._tables)

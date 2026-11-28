@@ -26,14 +26,19 @@ class ChangeOrderService(BaseModuleService):
                 return False, "变更单不存在"
         return True, ""
 
-    def run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
+    def run_action(
+        self,
+        entry_id: int,
+        action: str,
+        params: dict[str, Any] | None = None,
+    ) -> tuple[dict[str, Any] | None, str]:
         if action == "签发变更":
             result = exhibition.propagate_change_order(entry_id)
             if not result["ok"]:
                 return None, result["reason"]
             entry = store.find(self.MODULE, entry_id)
             return entry, result["reason"]
-        return super().run_action(entry_id, action)
+        return super().run_action(entry_id, action, params)
 
     def domain_snapshot(self) -> dict[str, Any]:
         base = super().domain_snapshot()

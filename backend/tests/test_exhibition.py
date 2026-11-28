@@ -244,10 +244,12 @@ class TestQuotaSummary(unittest.TestCase):
     """配额综合视图测试。"""
 
     def test_quota_summary_includes_all_components(self):
-        """综合配额视图应包含面积、功率、排期、DAG 四个维度。"""
+        """综合配额视图应包含面积、功率、可调试容量、排期、DAG 等维度。"""
         summary = exhibition.quota_summary()
         self.assertIn("area_quotas", summary)
         self.assertIn("power_quotas", summary)
+        self.assertIn("debug_capacities", summary)
+        self.assertIn("trial_conflicts", summary)
         self.assertIn("schedule_conflicts", summary)
         self.assertIn("dag_ok", summary)
         self.assertIn("overall_ok", summary)
@@ -256,6 +258,12 @@ class TestQuotaSummary(unittest.TestCase):
         """当前种子DAG应为有效无环。"""
         summary = exhibition.quota_summary()
         self.assertTrue(summary["dag_ok"], "种子DAG不应有环")
+
+    def test_trial_conflict_breaks_overall_ok(self):
+        """试音区 10:00 并行超额时综合结论应为异常。"""
+        summary = exhibition.quota_summary()
+        self.assertGreaterEqual(summary["trial_conflict_count"], 1)
+        self.assertFalse(summary["overall_ok"])
 
 
 if __name__ == "__main__":
